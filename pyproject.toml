@@ -1,0 +1,37 @@
+[project]
+name = "ai-news-aggregator-copy"
+version = "0.1.0"
+description = "Collects AI news, picks what matters with Claude, and delivers a daily digest"
+authors = [
+    { name = "azazjhony1", email = "azaz_jhony@hotmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.6",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "httpx>=0.28",
+    "feedparser>=6.0",
+    "trafilatura>=2.0",
+    "anthropic>=2.20,<3",
+    "typer>=0.15",
+    "markdown-it-py>=3.0",
+    "jinja2>=3.1",
+    "youtube-transcript-api>=1.2",
+    "openai>=3.66.0",
+]
+
+[project.scripts]
+ai-news-aggregator-copy = "ai_news_aggregator_copy:main"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.14,<0.14.0"]
+build-backend = "uv_build"
