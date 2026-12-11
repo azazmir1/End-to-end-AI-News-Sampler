@@ -1,0 +1,85 @@
+"""These need the Postgres container. They use a temporary schema, so real data isn't touched."""
+
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from ai_news_aggregator_copy.db.connection import engine
+from ai_news_aggregator_copy.db.models import (
+    AnthropicArticleRow,
+    Base,
+    OpenAIArticleRow,
+    YouTubeVideoRow,
+)
+from ai_news_aggregator_copy.db.repository import Repository
+from ai_news_aggregator_copy.services.anthropic_news import AnthropicArticle
+from ai_news_aggregator_copy.services.openai_news import OpenAIArticle
+from ai_news_aggregator_copy.services.youtube import ChannelVideo, Transcript
+
+
+@pytest.fixture
+def repository():
+    try:
+        connection = engine.connect()
+    except OperationalError:
+        pytest.skip("Postgres isn't running")
+    with connection:
+        connection.execute(text("CREATE SCHEMA repository_test"))
+        connection.execute(text("SET LOCAL search_path TO repository_test"))
+        Base.metadata.create_all(connection)
+        with Session(connection) as session:
+            yield Repository(session)
+        connection.rollback()  # removes the schema and everything in it
+
+
+def video(**changes):
+    fields = dict(
+        video_id="v1", title="Video", url="https://youtu.be/v1", channel_id="c1",
+        channel_name="Channel", published_at=datetime(2026, 12, 10, tzinfo=UTC),
+    )
+    return ChannelVideo(**fields | changes)
+
+
+@pytest.mark.parametrize(
+    ("model", "table", "method"),
+    [
+        (OpenAIArticle, OpenAIArticleRow, "add_openai_articles"),
+        (AnthropicArticle, AnthropicArticleRow, "add_anthropic_articles"),
+    ],
+)
+def test_articles_are_saved_once(repository, model, table, method):
+    articles = [
+        model(title=str(day), url=f"https://example.com/{day}", published_at=datetime(2026, 12, day, tzinfo=UTC))
+        for day in (8, 9)
+    ]
+    add = getattr(repository, method)
+    assert add(articles) == 2
+    assert add(articles) == 0
+    assert [row.title for row in repository.get_all(table)] == ["9", "8"]
+
+
+def test_missing_transcript_is_filled_in_later_and_then_kept(repository):
+    assert repository.add_videos([video()]) == 1
+    assert repository.get(YouTubeVideoRow, "v1").transcript is None
+
+    assert repository.add_videos([video(transcript=Transcript(text="hello"))]) == 0
+    assert repository.add_videos([video()]) == 0
+
+    repository.session.flush()
+    repository.session.expire_all()
+    assert repository.get(YouTubeVideoRow, "v1").transcript == "hello"
+
+
+def test_update_and_delete(repository):
+    repository.add_videos([video()])
+    repository.update(YouTubeVideoRow, "v1", title="New title")
+    assert repository.get(YouTubeVideoRow, "v1").title == "New title"
+    repository.delete(YouTubeVideoRow, "v1")
+    assert repository.get_all(YouTubeVideoRow) == []
+
+
+def test_nothing_to_save(repository):
+    assert repository.add_videos([]) == 0

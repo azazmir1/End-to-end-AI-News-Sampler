@@ -1,5 +1,3 @@
-# Start from the project root:
-#   docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 name: ai-news-aggregator-copy
 
 services:
