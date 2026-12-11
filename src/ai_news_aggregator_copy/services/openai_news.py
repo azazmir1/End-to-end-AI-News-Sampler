@@ -1,6 +1,7 @@
-"""OpenAI scraper: lists recent articles from the OpenAI News RSS feed."""
+"""OpenAI scraper: lists recent articles from the RSS feed and gets them as Markdown."""
 
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 
 import feedparser
 import httpx
@@ -36,8 +37,28 @@ class OpenAIScraper:
         recent = [article for article in articles if article.published_at >= cutoff]
         return sorted(recent, key=lambda article: article.published_at, reverse=True)
 
+    def get_markdown(self, url: str) -> str:
+        """An article's full content as Markdown."""
+        document = self._converter.convert(url).document
+        markdown = document.export_to_markdown(image_placeholder="")
+        # Drop the related-articles footer, and the hidden text on external links.
+        markdown = markdown.split("\n## Keep reading\n")[0].strip()
+        markdown = markdown.replace("(opens in a new window)", "")
+        if not markdown:
+            raise ValueError(f"No article content found at {url}")
+        return markdown.replace("](/", "](https://openai.com/")  # make links absolute
+
+    @cached_property
+    def _converter(self):
+        # Docling is slow to load, so only load it when an article is converted.
+        from docling.document_converter import DocumentConverter
+
+        return DocumentConverter()
+
 
 if __name__ == "__main__":
-    for article in OpenAIScraper().get_articles(hours=24):
+    scraper = OpenAIScraper()
+    for article in scraper.get_articles(hours=48):
         print(f"{article.published_at:%Y-%m-%d %H:%M}  [{article.category}] {article.title}")
         print(f"  {article.url}\n  {article.description}\n")
+        print(scraper.get_markdown(article.url))

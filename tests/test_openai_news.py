@@ -1,7 +1,9 @@
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
+from types import SimpleNamespace
 
 import httpx
+import pytest
 
 from ai_news_aggregator_copy.services.openai_news import OpenAIScraper
 
@@ -24,3 +26,26 @@ def test_returns_recent_articles_newest_first(monkeypatch):
     assert (newest.title, newest.description, newest.category) == ("newest", "About it", "Product")
     assert newest.url == "https://openai.com/index/newest"
     assert (older.title, older.description, older.category) == ("older", "", None)
+
+
+def scraper_returning(markdown):
+    """A scraper whose converter returns this Markdown without using the network."""
+    document = SimpleNamespace(export_to_markdown=lambda **options: markdown)
+    scraper = OpenAIScraper()
+    scraper._converter = SimpleNamespace(convert=lambda url: SimpleNamespace(document=document))
+    return scraper
+
+
+def test_markdown_is_cleaned_up():
+    scraper = scraper_returning(
+        "# Title\n\nSee [a study(opens in a new window)](https://example.com/a) and [more](/index/b)."
+        "\n\n## Keep reading\n\n[Other news](/news)"
+    )
+    assert scraper.get_markdown("https://openai.com/index/x") == (
+        "# Title\n\nSee [a study](https://example.com/a) and [more](https://openai.com/index/b)."
+    )
+
+
+def test_page_without_content_raises():
+    with pytest.raises(ValueError, match="No article content"):
+        scraper_returning("").get_markdown("https://openai.com/index/x")
