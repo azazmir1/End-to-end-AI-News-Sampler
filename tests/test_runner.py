@@ -7,4 +7,4 @@ def test_runs_every_step_in_order(monkeypatch):
     monkeypatch.setattr(runner, "process_digest", lambda: calls.append("digest"))
     monkeypatch.setattr(runner, "process_email", lambda: calls.append("email"))
     runner.run()
-    assert calls == [("news", 24), "digest", "email"]
+    assert calls == [("news", 72), "digest", "email"]

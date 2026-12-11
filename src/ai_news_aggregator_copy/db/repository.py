@@ -4,7 +4,7 @@
         videos = Repository(session).get_all(YouTubeVideoRow)
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -90,18 +90,24 @@ class Repository:
     def get_items_without_digest(self) -> list[Item]:
         """Articles and videos from every source that are ready for a digest but don't have one.
 
-        Ready means we have the full text, or know that the video has no transcript.
+        Ready means we have the full text, or know that the video has no transcript. After a day
+        we stop waiting for the text, and the digest is written from the description.
         """
+        a_day_ago = datetime.now(UTC) - timedelta(days=1)
         videos = select(YouTubeVideoRow).where(
-            or_(YouTubeVideoRow.transcript.is_not(None), YouTubeVideoRow.transcript_unavailable),
+            or_(
+                YouTubeVideoRow.transcript.is_not(None),
+                YouTubeVideoRow.transcript_unavailable,
+                YouTubeVideoRow.published_at < a_day_ago,
+            ),
             ~exists().where(DigestRow.youtube_video_id == YouTubeVideoRow.video_id),
         )
         openai = select(OpenAIArticleRow).where(
-            OpenAIArticleRow.markdown.is_not(None),
+            or_(OpenAIArticleRow.markdown.is_not(None), OpenAIArticleRow.published_at < a_day_ago),
             ~exists().where(DigestRow.openai_article_url == OpenAIArticleRow.url),
         )
         anthropic = select(AnthropicArticleRow).where(
-            AnthropicArticleRow.markdown.is_not(None),
+            or_(AnthropicArticleRow.markdown.is_not(None), AnthropicArticleRow.published_at < a_day_ago),
             ~exists().where(DigestRow.anthropic_article_url == AnthropicArticleRow.url),
         )
         return [item for query in (videos, openai, anthropic) for item in self.session.scalars(query)]

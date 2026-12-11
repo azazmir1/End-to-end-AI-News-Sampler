@@ -1,30 +1,20 @@
-"""Connects to the Postgres container, using the settings in .env."""
+"""Connects to the Postgres database in DATABASE_URL: the local container, or Neon for the daily run."""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL, create_engine
+from sqlalchemy import create_engine, make_url
 from sqlalchemy.orm import sessionmaker
 
 from ai_news_aggregator_copy.config import ENV_FILE
 
 
 class DatabaseSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILE, env_prefix="POSTGRES_", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
-    user: str
-    password: str
-    db: str
-    port: int = 5432
+    database_url: str
 
 
-settings = DatabaseSettings()
 engine = create_engine(
-    URL.create(
-        "postgresql+psycopg",
-        username=settings.user,
-        password=settings.password,
-        host="127.0.0.1",
-        port=settings.port,
-        database=settings.db,
-    )
+    make_url(DatabaseSettings().database_url).set(drivername="postgresql+psycopg"),
+    pool_pre_ping=True,  # reconnects if the database closed the connection, which Neon does when idle
 )
 SessionLocal = sessionmaker(engine)

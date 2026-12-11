@@ -139,6 +139,15 @@ def test_digests_cover_every_source_once_the_text_is_ready(repository):
     assert repository.session.scalar(select(func.count()).select_from(DigestRow)) == 3
 
 
+def test_after_a_day_digests_stop_waiting_for_the_text(repository):
+    now = datetime.now(UTC)
+    for name, published in {"old": now - timedelta(hours=25), "new": now - timedelta(hours=23)}.items():
+        repository.add_videos([video(video_id=name, url=name, published_at=published)])
+        repository.add_openai_articles([OpenAIArticle(title=name, url=name, published_at=published)])
+        repository.add_anthropic_articles([AnthropicArticle(title=name, url=name, published_at=published)])
+    assert [item.url for item in repository.get_items_without_digest()] == ["old", "old", "old"]
+
+
 def test_digest_gets_the_date_of_its_article(repository):
     published = datetime(2026, 11, 27, 9, 30, tzinfo=UTC)
     repository.add_openai_articles([OpenAIArticle(title="a", url="a", published_at=published)])
