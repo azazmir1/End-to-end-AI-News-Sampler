@@ -7,6 +7,7 @@ The YouTube channels to follow are listed in config.py.
 """
 
 import logging
+from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel
 
@@ -49,15 +50,26 @@ def save(news: News) -> dict[str, int]:
 
 
 def add_transcripts() -> None:
-    """Get transcripts only for saved videos that don't have one yet."""
+    """Get transcripts only for saved videos that don't have one yet.
+
+    Videos that turn out to have no transcript are marked, so we don't ask again. New videos
+    get a day first, because YouTube can take a while to create the captions.
+    """
     with SessionLocal() as session:
         missing = Repository(session).get_videos_without_transcript()
     with YouTubeScraper() as youtube:
         transcripts = youtube.get_transcripts(missing)
+    added = unavailable = 0
     with SessionLocal.begin() as session:
         for video_id, transcript in transcripts.items():
-            Repository(session).update(YouTubeVideoRow, video_id, transcript=transcript.text)
-    print(f"transcripts: needed {len(missing)}, got {len(transcripts)}")
+            video = Repository(session).get(YouTubeVideoRow, video_id)
+            if transcript:
+                video.transcript = transcript.text
+                added += 1
+            elif video.published_at < datetime.now(UTC) - timedelta(days=1):
+                video.transcript_unavailable = True
+                unavailable += 1
+    print(f"transcripts: needed {len(missing)}, got {added}, marked unavailable {unavailable}")
 
 
 def add_markdown() -> None:

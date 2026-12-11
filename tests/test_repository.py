@@ -1,6 +1,6 @@
 """These need the Postgres container. They use a temporary schema, so real data isn't touched."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import text
@@ -61,13 +61,14 @@ def test_articles_are_saved_once(repository, model, table, method):
     assert [row.title for row in repository.get_all(table)] == ["9", "8"]
 
 
-def test_only_recent_videos_without_a_transcript_need_one(repository):
+def test_only_videos_without_a_transcript_need_one(repository):
     now = datetime.now(UTC)
     repository.add_videos([
         video(video_id="needed", published_at=now),
         video(video_id="has-one", published_at=now, transcript=Transcript(text="hello")),
-        video(video_id="too-old", published_at=now - timedelta(days=8)),
+        video(video_id="unavailable", published_at=now),
     ])
+    repository.update(YouTubeVideoRow, "unavailable", transcript_unavailable=True)
     assert repository.get_videos_without_transcript() == ["needed"]
 
     repository.update(YouTubeVideoRow, "needed", transcript="hi")
