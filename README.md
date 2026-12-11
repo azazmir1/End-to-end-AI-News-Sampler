@@ -6,27 +6,7 @@ Every morning it collects new videos and posts from OpenAI and Anthropic, has Cl
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph Sources
-        YT[YouTube channels]
-        OA[OpenAI news]
-        AN[Anthropic news]
-    end
-
-    subgraph App["Daily run (GitHub Actions)"]
-        direction TB
-        S1[Collect] --> S2[Summarize] --> S3[Rank and email]
-    end
-
-    Sources --> S1
-    S1 <--> DB[(Postgres on Neon)]
-    S2 <--> DB
-    S3 <--> DB
-    S2 <-.-> C[Claude API]
-    S3 <-.-> C
-    S3 --> G[Gmail] --> Me((My inbox))
-```
+![Architecture: news sources feed a daily GitHub Actions run with three steps (collect, summarize, rank and email) that use a Postgres database on Neon and the Claude API, then send the digest through Gmail](docs/architecture.svg)
 
 The run has three steps, and each one only works on what the database says is still left to do:
 
