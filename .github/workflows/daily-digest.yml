@@ -1,0 +1,40 @@
+# Emails the digest every morning. It always runs the code on main, so merging to main is the deploy.
+name: Daily digest
+
+on:
+  schedule:
+    - cron: "17 7 * * *" # not on the hour, when GitHub is busiest and runs get delayed
+      timezone: "America/Chicago"
+  workflow_dispatch: # the "Run workflow" button
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-digest # one run at a time, so no story is emailed twice
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: America/Chicago # for the date in the email
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.14"
+          enable-cache: true
+      - name: Create any missing tables
+        run: uv run --locked --no-dev python -m ai_news_aggregator_copy.db.create_tables
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Collect, summarize and email the news
+        run: uv run --locked --no-dev python -m ai_news_aggregator_copy.runner
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
