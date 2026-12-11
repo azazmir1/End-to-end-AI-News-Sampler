@@ -60,6 +60,16 @@ class Repository:
             )
         )
 
+    def get_articles_without_markdown(self) -> list[str]:
+        """URLs of Anthropic articles that still need their page text, newest first."""
+        return list(
+            self.session.scalars(
+                select(AnthropicArticleRow.url)
+                .where(AnthropicArticleRow.markdown.is_(None))
+                .order_by(AnthropicArticleRow.published_at.desc())
+            )
+        )
+
     def update(self, table: type[Base], key: str, **values) -> None:
         row = self.session.get_one(table, key)
         for column, value in values.items():
