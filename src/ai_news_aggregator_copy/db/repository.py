@@ -4,20 +4,24 @@
         videos = Repository(session).get_all(YouTubeVideoRow)
 """
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from ai_news_aggregator_copy.agents.digest_agent import Digest
 from ai_news_aggregator_copy.db.models import (
     AnthropicArticleRow,
     ArticleColumns,
     Base,
+    DigestRow,
     OpenAIArticleRow,
     YouTubeVideoRow,
 )
 from ai_news_aggregator_copy.services.anthropic_news import AnthropicArticle
 from ai_news_aggregator_copy.services.openai_news import OpenAIArticle
 from ai_news_aggregator_copy.services.youtube import ChannelVideo
+
+type Item = YouTubeVideoRow | OpenAIArticleRow | AnthropicArticleRow
 
 
 class Repository:
@@ -38,6 +42,16 @@ class Repository:
 
     def add_anthropic_articles(self, articles: list[AnthropicArticle]) -> int:
         return self._add(AnthropicArticleRow, [article.model_dump() for article in articles])
+
+    def add_digest(self, item: Item, digest: Digest) -> None:
+        match item:
+            case YouTubeVideoRow():
+                link = {"youtube_video_id": item.video_id}
+            case OpenAIArticleRow():
+                link = {"openai_article_url": item.url}
+            case AnthropicArticleRow():
+                link = {"anthropic_article_url": item.url}
+        self.session.add(DigestRow(**link, url=item.url, title=digest.title, summary=digest.summary))
 
     # Read, update and delete work on any table. The key is a video ID or an article URL.
 
@@ -66,6 +80,25 @@ class Repository:
                 select(table.url).where(table.markdown.is_(None)).order_by(table.published_at.desc())
             )
         )
+
+    def get_items_without_digest(self) -> list[Item]:
+        """Articles and videos from every source that are ready for a digest but don't have one.
+
+        Ready means we have the full text, or know that the video has no transcript.
+        """
+        videos = select(YouTubeVideoRow).where(
+            or_(YouTubeVideoRow.transcript.is_not(None), YouTubeVideoRow.transcript_unavailable),
+            ~exists().where(DigestRow.youtube_video_id == YouTubeVideoRow.video_id),
+        )
+        openai = select(OpenAIArticleRow).where(
+            OpenAIArticleRow.markdown.is_not(None),
+            ~exists().where(DigestRow.openai_article_url == OpenAIArticleRow.url),
+        )
+        anthropic = select(AnthropicArticleRow).where(
+            AnthropicArticleRow.markdown.is_not(None),
+            ~exists().where(DigestRow.anthropic_article_url == AnthropicArticleRow.url),
+        )
+        return [item for query in (videos, openai, anthropic) for item in self.session.scalars(query)]
 
     def update(self, table: type[Base], key: str, **values) -> None:
         row = self.session.get_one(table, key)

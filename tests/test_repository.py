@@ -3,14 +3,16 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
+from ai_news_aggregator_copy.agents.digest_agent import Digest
 from ai_news_aggregator_copy.db.connection import engine
 from ai_news_aggregator_copy.db.models import (
     AnthropicArticleRow,
     Base,
+    DigestRow,
     OpenAIArticleRow,
     YouTubeVideoRow,
 )
@@ -103,3 +105,41 @@ def test_only_articles_without_markdown_need_it(repository, model, table, method
     getattr(repository, method)([model(title=url, url=url, published_at=published) for url in ("a", "b")])
     repository.update(table, "a", markdown="text")
     assert repository.get_articles_without_markdown(table) == ["b"]
+
+
+def test_digests_cover_every_source_once_the_text_is_ready(repository):
+    now = datetime.now(UTC)
+    repository.add_videos([
+        video(video_id="has-transcript", published_at=now, transcript=Transcript(text="hello")),
+        video(video_id="no-transcript", published_at=now),
+        video(video_id="still-waiting", published_at=now),
+    ])
+    repository.update(YouTubeVideoRow, "no-transcript", transcript_unavailable=True)
+    repository.add_openai_articles([OpenAIArticle(title=u, url=u, published_at=now) for u in ("ready", "waiting")])
+    repository.add_anthropic_articles([AnthropicArticle(title="a", url="ready", published_at=now)])
+    repository.update(OpenAIArticleRow, "ready", markdown="text")
+    repository.update(AnthropicArticleRow, "ready", markdown="text")
+
+    items = repository.get_items_without_digest()
+    assert len(items) == 4
+    for item in items:
+        repository.add_digest(item, Digest(title="T", summary="S"))
+
+    assert repository.get_items_without_digest() == []
+    links = repository.session.execute(
+        select(DigestRow.youtube_video_id, DigestRow.openai_article_url, DigestRow.anthropic_article_url)
+    ).all()
+    assert set(links) == {
+        ("has-transcript", None, None), ("no-transcript", None, None), (None, "ready", None), (None, None, "ready"),
+    }
+
+    # Deleting an article deletes its digest too.
+    repository.delete(OpenAIArticleRow, "ready")
+    repository.session.flush()
+    assert repository.session.scalar(select(func.count()).select_from(DigestRow)) == 3
+
+
+def test_digest_must_link_to_a_source(repository):
+    repository.session.add(DigestRow(url="u", title="T", summary="S"))
+    with pytest.raises(IntegrityError):
+        repository.session.flush()
