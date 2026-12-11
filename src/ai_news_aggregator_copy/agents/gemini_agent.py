@@ -24,6 +24,7 @@ class GeminiAgent:
         self._client = client or OpenAI(
             api_key=GeminiSettings().gemini_api_key,
             base_url=self.BASE_URL,
+            timeout=120,  # seconds, then it tries again, so a stuck request can't hold up the run
             max_retries=10,  # the free tier limits requests per minute, so wait and try again
         )
 

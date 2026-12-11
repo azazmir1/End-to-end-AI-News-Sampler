@@ -1,11 +1,14 @@
 """OpenAI scraper: lists recent articles from the RSS feed and gets them as Markdown."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 import feedparser
 import httpx
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAIArticle(BaseModel):
@@ -21,8 +24,12 @@ class OpenAIScraper:
 
     def get_articles(self, hours: float = 24) -> list[OpenAIArticle]:
         """Articles published in the last `hours`, newest first."""
-        response = httpx.get(self.RSS_URL, timeout=20, follow_redirects=True)
-        response.raise_for_status()
+        try:
+            response = httpx.get(self.RSS_URL, timeout=20, follow_redirects=True)
+            response.raise_for_status()
+        except httpx.HTTPError as error:  # so it can't stop the other sources
+            logger.warning("Skipping %s: %s", self.RSS_URL, error)
+            return []
         cutoff = datetime.now(UTC) - timedelta(hours=hours)
         articles = [
             OpenAIArticle(

@@ -49,3 +49,11 @@ def test_markdown_is_cleaned_up():
 def test_page_without_content_raises():
     with pytest.raises(ValueError, match="No article content"):
         scraper_returning("").get_markdown("https://openai.com/index/x")
+
+
+def test_feed_that_is_down_is_skipped(monkeypatch):
+    def down(*args, **kwargs):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(httpx, "get", down)
+    assert OpenAIScraper().get_articles() == []

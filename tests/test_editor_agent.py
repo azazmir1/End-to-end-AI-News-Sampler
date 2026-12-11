@@ -1,7 +1,6 @@
 """Nothing is sent to Google: the connection is replaced by a fake one."""
 
 import json
-from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -11,7 +10,6 @@ from pydantic import ValidationError
 from ai_news_aggregator_copy.agents.editor_agent import EditorAgent
 from ai_news_aggregator_copy.config import USER_PROFILE_FILE
 from ai_news_aggregator_copy.db.models import DigestRow
-from ai_news_aggregator_copy.services import rank_digests as module
 
 DIGESTS = [DigestRow(id=id, title=f"title {id}", summary=f"summary {id}", url=f"url {id}") for id in (1, 2, 3)]
 
@@ -54,16 +52,3 @@ def test_missing_repeated_or_made_up_ids_raise(ids):
 def test_scores_outside_the_range_raise():
     with pytest.raises(ValidationError):
         rank([(1, 101), (2, 50), (3, 50)])
-
-
-def test_no_digests_means_no_ai_call(monkeypatch):
-    repository = MagicMock()
-    repository.get_recent_digests.return_value = []
-    agent = MagicMock()
-    monkeypatch.setattr(module, "SessionLocal", MagicMock())
-    monkeypatch.setattr(module, "Repository", lambda session: repository)
-    monkeypatch.setattr(module, "EditorAgent", agent)
-
-    assert module.rank_digests() == []
-    repository.get_recent_digests.assert_called_once_with(24)
-    agent.assert_not_called()

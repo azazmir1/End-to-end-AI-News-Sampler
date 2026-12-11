@@ -25,9 +25,6 @@ dependencies = [
     "lxml>=6.2.1",
 ]
 
-[project.scripts]
-ai-news-aggregator-copy = "ai_news_aggregator_copy:main"
-
 [dependency-groups]
 dev = [
     "ipykernel>=7.4.0",
