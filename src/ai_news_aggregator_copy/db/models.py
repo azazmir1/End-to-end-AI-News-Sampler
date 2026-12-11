@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, false, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, false, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -44,3 +44,34 @@ class OpenAIArticleRow(ArticleColumns, Base):
 
 class AnthropicArticleRow(ArticleColumns, Base):
     __tablename__ = "anthropic_articles"
+
+
+class DigestRow(Base):
+    """The AI's title and summary for one article or video."""
+
+    __tablename__ = "digests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    # The link to the source. Exactly one of these is filled in, depending on where it came from.
+    youtube_video_id: Mapped[str | None] = mapped_column(
+        ForeignKey("youtube_videos.video_id", ondelete="CASCADE"), unique=True
+    )
+    openai_article_url: Mapped[str | None] = mapped_column(
+        ForeignKey("openai_articles.url", ondelete="CASCADE"), unique=True
+    )
+    anthropic_article_url: Mapped[str | None] = mapped_column(
+        ForeignKey("anthropic_articles.url", ondelete="CASCADE"), unique=True
+    )
+
+    url: Mapped[str]
+    title: Mapped[str]
+    summary: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(youtube_video_id, openai_article_url, anthropic_article_url) = 1",
+            name="digest_has_one_source",
+        ),
+    )

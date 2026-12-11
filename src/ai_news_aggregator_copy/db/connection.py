@@ -1,12 +1,10 @@
 """Connects to the Postgres container, using the settings in .env."""
 
-from pathlib import Path
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import sessionmaker
 
-ENV_FILE = Path(__file__).parents[3] / ".env"
+from ai_news_aggregator_copy.config import ENV_FILE
 
 
 class DatabaseSettings(BaseSettings):
