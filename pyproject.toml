@@ -21,6 +21,8 @@ dependencies = [
     "jinja2>=3.1",
     "youtube-transcript-api>=1.2",
     "openai>=3.66.0",
+    "docling>=2.158.0",
+    "lxml>=6.2.1",
 ]
 
 [project.scripts]
