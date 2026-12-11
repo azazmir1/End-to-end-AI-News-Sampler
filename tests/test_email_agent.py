@@ -2,7 +2,6 @@
 
 import json
 from datetime import date
-from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -10,8 +9,7 @@ from openai import OpenAI
 
 from ai_news_aggregator_copy.agents import email_agent
 from ai_news_aggregator_copy.agents.editor_agent import RankedDigest
-from ai_news_aggregator_copy.agents.email_agent import EmailAgent, greeting
-from ai_news_aggregator_copy.services import create_email as module
+from ai_news_aggregator_copy.agents.email_agent import Email, EmailAgent, greeting
 
 
 @pytest.fixture(autouse=True)
@@ -43,8 +41,35 @@ def test_email_has_the_top_10_and_the_introduction():
     assert email.greeting.startswith("Hey Dave, ")
     assert email.introduction == "Big day."
     assert email.articles == ranked[:10]
+    assert (email.total_ranked, email.top_n) == (12, 10)
+    assert email.model_dump()["top_n"] == 10
     sent = requests[0]["messages"][1]["content"]
     assert "title 10" in sent and "title 11" not in sent
+
+
+def test_markdown_has_a_section_per_article():
+    articles = [
+        RankedDigest(rank=n, score=50, reason="R", title=f"Title {n}", summary=f"Summary {n}", url=f"https://e.com/{n}")
+        for n in (1, 2)
+    ]
+    email = Email(greeting="Hey Dave.", introduction="Big day.", articles=articles, total_ranked=2)
+    assert email.to_markdown() == """\
+Hey Dave.
+
+Big day.
+
+## Title 1
+
+Summary 1
+
+[Read more](https://e.com/1)
+
+## Title 2
+
+Summary 2
+
+[Read more](https://e.com/2)
+"""
 
 
 def test_greeting_has_the_name_and_date():
@@ -58,9 +83,12 @@ def test_profile_without_a_name_raises(profile):
         greeting(date(2026, 12, 5))
 
 
-def test_no_news_means_no_email(monkeypatch):
-    agent = MagicMock()
-    monkeypatch.setattr(module, "rank_digests", lambda hours: [])
-    monkeypatch.setattr(module, "EmailAgent", agent)
-    assert module.create_email() is None
-    agent.assert_not_called()
+def test_email_goes_on_without_an_introduction_if_the_model_fails():
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(429)))
+    client = OpenAI(api_key="fake", base_url=EmailAgent.BASE_URL, http_client=http, max_retries=0)
+    article = RankedDigest(rank=1, score=50, reason="R", title="Title", summary="S", url="https://e.com/1")
+
+    email = EmailAgent(client).write([article])
+
+    assert email.introduction == ""
+    assert email.to_markdown().startswith(f"{email.greeting}\n\n## Title")

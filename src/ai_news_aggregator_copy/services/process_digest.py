@@ -39,9 +39,3 @@ def process_digest() -> None:
         added += 1
         logger.info("Saved: %s\n%s\n", digest.title, digest.summary)
     logger.info("Finished: needed %d, got %d", len(items), added)
-
-
-if __name__ == "__main__":
-    logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
-    logger.setLevel(logging.INFO)
-    process_digest()

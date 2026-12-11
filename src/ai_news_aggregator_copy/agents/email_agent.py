@@ -4,14 +4,18 @@ The model writes only the introduction. The greeting and the articles are put to
 code, so the name, date, titles and links are always right.
 """
 
+import logging
 import re
 from datetime import date
 
-from pydantic import BaseModel, Field
+from openai import OpenAIError
+from pydantic import BaseModel, Field, computed_field
 
 from ai_news_aggregator_copy.agents.editor_agent import RankedDigest
 from ai_news_aggregator_copy.agents.gemini_agent import GeminiAgent
 from ai_news_aggregator_copy.config import USER_PROFILE_FILE
+
+logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = """\
 You write the introduction of a daily AI news email for one reader. You get today's articles,
@@ -37,8 +41,21 @@ class Email(BaseModel):
     """Everything the daily email needs, ready to be laid out and sent."""
 
     greeting: str
-    introduction: str
+    introduction: str  # empty if the model couldn't write one
     articles: list[RankedDigest]
+    total_ranked: int = Field(description="How many digests were ranked, including ones left out")
+
+    @computed_field(description="How many articles are in the email")
+    @property
+    def top_n(self) -> int:
+        return len(self.articles)
+
+    def to_markdown(self) -> str:
+        """One section per article, with the title as its header."""
+        sections = [
+            f"## {article.title}\n\n{article.summary}\n\n[Read more]({article.url})" for article in self.articles
+        ]
+        return "\n\n".join(filter(None, [self.greeting, self.introduction, *sections])) + "\n"
 
 
 class EmailAgent(GeminiAgent):
@@ -52,8 +69,17 @@ class EmailAgent(GeminiAgent):
             f"{article.rank}. {article.title}\n{article.summary}\nFor this reader: {article.reason}"
             for article in articles
         )
-        introduction = self._ask(INSTRUCTIONS, message, Introduction).introduction
-        return Email(greeting=email_greeting, introduction=introduction, articles=articles)
+        try:
+            introduction = self._ask(INSTRUCTIONS, message, Introduction).introduction
+        except (OpenAIError, ValueError) as error:  # the news matters more than the introduction
+            logger.warning("Continuing without an introduction: %s", error)
+            introduction = ""
+        return Email(
+            greeting=email_greeting,
+            introduction=introduction,
+            articles=articles,
+            total_ranked=len(ranked),
+        )
 
 
 def greeting(day: date) -> str:

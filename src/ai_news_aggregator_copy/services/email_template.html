@@ -1,0 +1,25 @@
+{# The styles sit on each element because many email apps ignore style sheets. #}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body style="margin: 0; padding: 24px 16px;">
+  <div style="max-width: 600px; margin: 0 auto; font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.6;">
+    <p style="margin: 0 0 12px;"><strong>{{ email.greeting }}</strong></p>
+    {% if email.introduction %}
+    <p style="margin: 0 0 24px;">{{ email.introduction }}</p>
+    {% endif %}
+    {% for article in email.articles %}
+    <div style="border-top: 1px solid #dddddd; padding: 20px 0;">
+      <h2 style="margin: 0 0 2px; font-size: 17px; line-height: 1.4;">{{ article.title }}</h2>
+      <p style="margin: 0 0 8px; font-size: 13px; color: #777777;"><em>{{ article.url.split("/")[2].removeprefix("www.") }}</em></p>
+      <p style="margin: 0 0 8px;">{{ article.summary }}</p>
+      <p style="margin: 0;"><a href="{{ article.url }}" style="color: #1a73e8;">Read more</a></p>
+    </div>
+    {% endfor %}
+    <p style="margin: 0; border-top: 1px solid #dddddd; padding-top: 12px; font-size: 13px; color: #777777;"><em>Showing {{ email.top_n }} of {{ email.total_ranked }} ranked stories, most relevant to you first.</em></p>
+  </div>
+</body>
+</html>
