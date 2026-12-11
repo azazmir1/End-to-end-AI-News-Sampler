@@ -139,19 +139,29 @@ def test_digests_cover_every_source_once_the_text_is_ready(repository):
     assert repository.session.scalar(select(func.count()).select_from(DigestRow)) == 3
 
 
+def test_digest_gets_the_date_of_its_article(repository):
+    published = datetime(2026, 11, 27, 9, 30, tzinfo=UTC)
+    repository.add_openai_articles([OpenAIArticle(title="a", url="a", published_at=published)])
+    repository.add_digest(repository.get(OpenAIArticleRow, "a"), Digest(title="T", summary="S"))
+    assert repository.session.scalar(select(DigestRow.created_at)) == published
+
+
 def test_digest_must_link_to_a_source(repository):
-    repository.session.add(DigestRow(url="u", title="T", summary="S"))
+    repository.session.add(DigestRow(url="u", title="T", summary="S", created_at=datetime.now(UTC)))
     with pytest.raises(IntegrityError):
         repository.session.flush()
 
 
-def test_recent_digests_are_newest_first_and_leave_out_old_ones(repository):
+def test_digests_are_emailed_once_however_old_they_are(repository):
     now = datetime.now(UTC)
-    ages = {"old": 25, "earlier": 23, "latest": 1}
-    repository.add_openai_articles([OpenAIArticle(title=u, url=u, published_at=now) for u in ages])
-    for url, age in ages.items():
-        created = now - timedelta(hours=age)
-        repository.session.add(
-            DigestRow(openai_article_url=url, url=url, title=url, summary="S", created_at=created)
-        )
-    assert [digest.title for digest in repository.get_recent_digests(hours=24)] == ["latest", "earlier"]
+    ages = {"two-weeks-old": 14, "yesterday": 1}
+    repository.add_openai_articles(
+        [OpenAIArticle(title=u, url=u, published_at=now - timedelta(days=age)) for u, age in ages.items()]
+    )
+    for url in ages:
+        repository.add_digest(repository.get(OpenAIArticleRow, url), Digest(title=url, summary="S"))
+
+    unsent = repository.get_unsent_digests()
+    assert [digest.title for digest in unsent] == ["yesterday", "two-weeks-old"]
+    repository.mark_emailed(unsent[:1])
+    assert [digest.title for digest in repository.get_unsent_digests()] == ["two-weeks-old"]

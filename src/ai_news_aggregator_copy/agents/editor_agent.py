@@ -8,7 +8,7 @@ import json
 
 from pydantic import BaseModel, Field
 
-from ai_news_aggregator_copy.agents.gemini_agent import GeminiAgent
+from ai_news_aggregator_copy.agents.claude_agent import ClaudeAgent
 from ai_news_aggregator_copy.config import USER_PROFILE_FILE
 from ai_news_aggregator_copy.db.models import DigestRow
 
@@ -57,7 +57,7 @@ class RankedDigest(BaseModel):
     url: str
 
 
-class EditorAgent(GeminiAgent):
+class EditorAgent(ClaudeAgent):
     def rank(self, digests: list[DigestRow]) -> list[RankedDigest]:
         """The most important digest for the reader comes first."""
         message = json.dumps(

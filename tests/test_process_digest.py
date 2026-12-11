@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock
 
-import httpx
-from openai import RateLimitError
+import httpx2
+from anthropic import RateLimitError
 
 from ai_news_aggregator_copy.agents.digest_agent import Digest
 from ai_news_aggregator_copy.db.models import OpenAIArticleRow
@@ -20,7 +20,7 @@ def test_bad_items_are_skipped_and_the_rate_limit_stops_the_run(monkeypatch, cap
             if '"bad"' in record:
                 raise ValueError("refused")
             if '"limit"' in record:
-                response = httpx.Response(429, request=httpx.Request("POST", "https://example.com"))
+                response = httpx2.Response(429, request=httpx2.Request("POST", "https://example.com"))
                 raise RateLimitError("limit reached", response=response, body=None)
             return Digest(title="T", summary="S")
 

@@ -1,10 +1,7 @@
-"""Nothing is sent to Google: the connection is replaced by a fake one."""
-
 import json
 
-import httpx
 import pytest
-from openai import OpenAI
+from fake_claude import fake_claude
 from pydantic import ValidationError
 
 from ai_news_aggregator_copy.agents.editor_agent import EditorAgent
@@ -17,18 +14,7 @@ DIGESTS = [DigestRow(id=id, title=f"title {id}", summary=f"summary {id}", url=f"
 def rank(scores, requests=None):
     """Ranks DIGESTS with a model that answers with these (id, score) pairs."""
     answer = {"scores": [{"id": id, "reason": f"reason {id}", "score": score} for id, score in scores]}
-
-    def respond(request):
-        if requests is not None:
-            requests.append(json.loads(request.content))
-        message = {"role": "assistant", "content": json.dumps(answer)}
-        return httpx.Response(200, json={
-            "id": "c", "object": "chat.completion", "created": 0, "model": "gemini",
-            "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
-        })
-
-    http = httpx.Client(transport=httpx.MockTransport(respond))
-    return EditorAgent(OpenAI(api_key="fake", base_url=EditorAgent.BASE_URL, http_client=http)).rank(DIGESTS)
+    return EditorAgent(fake_claude(answer, requests=requests)).rank(DIGESTS)
 
 
 def test_highest_score_comes_first_with_details_from_the_database():
@@ -38,9 +24,8 @@ def test_highest_score_comes_first_with_details_from_the_database():
     assert [(d.rank, d.score, d.title) for d in ranked] == [(1, 90, "title 2"), (2, 55, "title 3"), (3, 20, "title 1")]
     assert (ranked[0].reason, ranked[0].summary, ranked[0].url) == ("reason 2", "summary 2", "url 2")
 
-    system, user = [message["content"] for message in requests[0]["messages"]]
-    assert USER_PROFILE_FILE.read_text() in system
-    assert json.loads(user)[0] == {"id": 1, "title": "title 1", "summary": "summary 1"}
+    assert USER_PROFILE_FILE.read_text() in requests[0]["system"]
+    assert json.loads(requests[0]["messages"][0]["content"])[0] == {"id": 1, "title": "title 1", "summary": "summary 1"}
 
 
 @pytest.mark.parametrize("ids", [(1, 2), (1, 2, 2), (1, 2, 3, 3), (1, 2, 99)])

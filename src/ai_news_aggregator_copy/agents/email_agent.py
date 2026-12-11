@@ -8,11 +8,11 @@ import logging
 import re
 from datetime import date
 
-from openai import OpenAIError
+from anthropic import AnthropicError
 from pydantic import BaseModel, Field, computed_field
 
 from ai_news_aggregator_copy.agents.editor_agent import RankedDigest
-from ai_news_aggregator_copy.agents.gemini_agent import GeminiAgent
+from ai_news_aggregator_copy.agents.claude_agent import ClaudeAgent
 from ai_news_aggregator_copy.config import USER_PROFILE_FILE
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ class Email(BaseModel):
         return "\n\n".join(filter(None, [self.greeting, self.introduction, *sections])) + "\n"
 
 
-class EmailAgent(GeminiAgent):
+class EmailAgent(ClaudeAgent):
     MAX_ARTICLES = 10
 
     def write(self, ranked: list[RankedDigest]) -> Email:
@@ -71,7 +71,7 @@ class EmailAgent(GeminiAgent):
         )
         try:
             introduction = self._ask(INSTRUCTIONS, message, Introduction).introduction
-        except (OpenAIError, ValueError) as error:  # the news matters more than the introduction
+        except (AnthropicError, ValueError) as error:  # the news matters more than the introduction
             logger.warning("Continuing without an introduction: %s", error)
             introduction = ""
         return Email(
