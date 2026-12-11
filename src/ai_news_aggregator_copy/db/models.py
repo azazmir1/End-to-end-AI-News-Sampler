@@ -34,6 +34,7 @@ class ArticleColumns:
     published_at: Mapped[datetime]
     description: Mapped[str]
     category: Mapped[str | None]
+    markdown: Mapped[str | None]  # the full page text, empty until stage 2 fills it in
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -43,5 +44,3 @@ class OpenAIArticleRow(ArticleColumns, Base):
 
 class AnthropicArticleRow(ArticleColumns, Base):
     __tablename__ = "anthropic_articles"
-
-    markdown: Mapped[str | None]  # the full page text, empty until stage 2 fills it in

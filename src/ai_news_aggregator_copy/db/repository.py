@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ai_news_aggregator_copy.db.models import (
     AnthropicArticleRow,
+    ArticleColumns,
     Base,
     OpenAIArticleRow,
     YouTubeVideoRow,
@@ -58,13 +59,11 @@ class Repository:
             )
         )
 
-    def get_articles_without_markdown(self) -> list[str]:
-        """URLs of Anthropic articles that still need their page text, newest first."""
+    def get_articles_without_markdown(self, table: type[ArticleColumns]) -> list[str]:
+        """URLs of a table's articles that still need their page text, newest first."""
         return list(
             self.session.scalars(
-                select(AnthropicArticleRow.url)
-                .where(AnthropicArticleRow.markdown.is_(None))
-                .order_by(AnthropicArticleRow.published_at.desc())
+                select(table.url).where(table.markdown.is_(None)).order_by(table.published_at.desc())
             )
         )
 
