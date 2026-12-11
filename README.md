@@ -36,21 +36,6 @@ The run has three steps, and each one only works on what the database says is st
 
 Because the database remembers what's been done, a run can stop halfway or be skipped and the next one just picks up where it left off.
 
-## Project layout
-
-```
-src/ai_news_aggregator_copy/
-├── runner.py        # runs the three steps in order
-├── config.py        # YouTube channels and file paths
-├── user_profile.md  # who the digest is for, used for ranking
-├── services/        # fetching news, the three steps, sending email
-├── agents/          # the Claude parts: summarize, rank, write the email
-└── db/              # tables and all the database queries
-tests/               # 59 tests, with fakes for Claude, Gmail and the websites
-.github/workflows/   # the daily run and the tests
-docker/              # a local Postgres for development
-```
-
 The stack is Python 3.13 with uv, Postgres with SQLAlchemy, Pydantic for the data models and Claude Haiku for all the AI work. Claude's answers come back as Pydantic models, so a bad answer fails loudly instead of ending up in my inbox.
 
 ## Running it on your own machine
