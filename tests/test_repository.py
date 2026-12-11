@@ -1,6 +1,6 @@
 """These need the Postgres container. They use a temporary schema, so real data isn't touched."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -61,16 +61,21 @@ def test_articles_are_saved_once(repository, model, table, method):
     assert [row.title for row in repository.get_all(table)] == ["9", "8"]
 
 
-def test_missing_transcript_is_filled_in_later_and_then_kept(repository):
-    assert repository.add_videos([video()]) == 1
-    assert repository.get(YouTubeVideoRow, "v1").transcript is None
+def test_only_recent_videos_without_a_transcript_need_one(repository):
+    now = datetime.now(UTC)
+    repository.add_videos([
+        video(video_id="needed", published_at=now),
+        video(video_id="has-one", published_at=now, transcript=Transcript(text="hello")),
+        video(video_id="too-old", published_at=now - timedelta(days=8)),
+    ])
+    assert repository.get_videos_without_transcript() == ["needed"]
 
-    assert repository.add_videos([video(transcript=Transcript(text="hello"))]) == 0
-    assert repository.add_videos([video()]) == 0
+    repository.update(YouTubeVideoRow, "needed", transcript="hi")
+    assert repository.get_videos_without_transcript() == []
 
-    repository.session.flush()
-    repository.session.expire_all()
-    assert repository.get(YouTubeVideoRow, "v1").transcript == "hello"
+    # Scraping the same video again doesn't wipe its transcript.
+    repository.add_videos([video(video_id="has-one", published_at=now)])
+    assert repository.get(YouTubeVideoRow, "has-one").transcript == "hello"
 
 
 def test_update_and_delete(repository):
