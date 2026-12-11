@@ -1,7 +1,7 @@
 """Runs the pipeline.
 
 Stage 1 scrapes every source and saves what it finds to the database.
-Stage 2 fills in what's missing: video transcripts and the text of Anthropic articles.
+Stage 2 fills in what's missing: video transcripts and the text of articles.
 
 The YouTube channels to follow are listed in config.py.
 """
@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from ai_news_aggregator_copy.config import YOUTUBE_CHANNELS
 from ai_news_aggregator_copy.db.connection import SessionLocal
-from ai_news_aggregator_copy.db.models import AnthropicArticleRow, YouTubeVideoRow
+from ai_news_aggregator_copy.db.models import AnthropicArticleRow, OpenAIArticleRow, YouTubeVideoRow
 from ai_news_aggregator_copy.db.repository import Repository
 from ai_news_aggregator_copy.services.anthropic_news import AnthropicArticle, AnthropicScraper
 from ai_news_aggregator_copy.services.openai_news import OpenAIArticle, OpenAIScraper
@@ -72,11 +72,13 @@ def add_transcripts() -> None:
     print(f"transcripts: needed {len(missing)}, got {added}, marked unavailable {unavailable}")
 
 
-def add_markdown() -> None:
-    """Get the page text only for saved Anthropic articles that don't have it yet."""
+def add_markdown(
+    scraper: OpenAIScraper | AnthropicScraper,
+    table: type[OpenAIArticleRow] | type[AnthropicArticleRow],
+) -> None:
+    """Get the page text only for a table's articles that don't have it yet."""
     with SessionLocal() as session:
-        missing = Repository(session).get_articles_without_markdown()
-    scraper = AnthropicScraper()
+        missing = Repository(session).get_articles_without_markdown(table)
     added = 0
     for url in missing:
         try:
@@ -85,9 +87,9 @@ def add_markdown() -> None:
             logger.warning("No markdown for %s: %s", url, error)
             continue
         with SessionLocal.begin() as session:
-            Repository(session).update(AnthropicArticleRow, url, markdown=markdown)
+            Repository(session).update(table, url, markdown=markdown)
         added += 1
-    print(f"anthropic markdown: needed {len(missing)}, got {added}")
+    print(f"{table.__tablename__} markdown: needed {len(missing)}, got {added}")
 
 
 def run(hours: float = 24) -> News:
@@ -97,7 +99,8 @@ def run(hours: float = 24) -> News:
     for source, items in news:
         print(f"{source}: found {len(items)}, {added[source]} new")
     add_transcripts()
-    add_markdown()
+    add_markdown(OpenAIScraper(), OpenAIArticleRow)
+    add_markdown(AnthropicScraper(), AnthropicArticleRow)
     return news
 
 

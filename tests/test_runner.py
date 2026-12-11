@@ -2,6 +2,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from ai_news_aggregator_copy import runner
 from ai_news_aggregator_copy.services.youtube import Transcript
 
@@ -18,23 +20,30 @@ def test_run_scrapes_every_source_then_saves(monkeypatch):
         runner, "save", lambda news: saved.append(news) or {"youtube": 0, "openai": 0, "anthropic": 0}
     )
     monkeypatch.setattr(runner, "add_transcripts", lambda: saved.append("transcripts"))
-    monkeypatch.setattr(runner, "add_markdown", lambda: saved.append("markdown"))
+    monkeypatch.setattr(runner, "add_markdown", lambda scraper, table: saved.append(table))
 
     news = runner.run(hours=48)
 
     assert calls == [(runner.YOUTUBE_CHANNELS, 48), 48, 48]
     assert news == runner.News(youtube=[], openai=[], anthropic=[])
-    assert saved == [news, "transcripts", "markdown"]
+    assert saved == [news, "transcripts", runner.OpenAIArticleRow, runner.AnthropicArticleRow]
 
 
-def test_add_markdown_saves_good_pages_and_skips_bad_ones(monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("scraper", "table"),
+    [
+        (runner.OpenAIScraper, runner.OpenAIArticleRow),
+        (runner.AnthropicScraper, runner.AnthropicArticleRow),
+    ],
+)
+def test_add_markdown_saves_good_pages_and_skips_bad_ones(monkeypatch, capsys, scraper, table):
     saved = {}
 
     class FakeRepository:
         def __init__(self, session):
             pass
 
-        def get_articles_without_markdown(self):
+        def get_articles_without_markdown(self, table):
             return ["bad", "good"]
 
         def update(self, table, url, markdown):
@@ -47,11 +56,11 @@ def test_add_markdown_saves_good_pages_and_skips_bad_ones(monkeypatch, capsys):
 
     monkeypatch.setattr(runner, "SessionLocal", MagicMock())
     monkeypatch.setattr(runner, "Repository", FakeRepository)
-    monkeypatch.setattr(runner.AnthropicScraper, "get_markdown", get_markdown)
+    monkeypatch.setattr(scraper, "get_markdown", get_markdown)
 
-    runner.add_markdown()
+    runner.add_markdown(scraper(), table)
 
-    assert saved == {(runner.AnthropicArticleRow, "good"): "text"}
+    assert saved == {(table, "good"): "text"}
     assert "needed 2, got 1" in capsys.readouterr().out
 
 

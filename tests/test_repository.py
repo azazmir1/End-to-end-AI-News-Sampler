@@ -91,10 +91,15 @@ def test_nothing_to_save(repository):
     assert repository.add_videos([]) == 0
 
 
-def test_only_articles_without_markdown_need_it(repository):
+@pytest.mark.parametrize(
+    ("model", "table", "method"),
+    [
+        (OpenAIArticle, OpenAIArticleRow, "add_openai_articles"),
+        (AnthropicArticle, AnthropicArticleRow, "add_anthropic_articles"),
+    ],
+)
+def test_only_articles_without_markdown_need_it(repository, model, table, method):
     published = datetime(2026, 12, 10, tzinfo=UTC)
-    repository.add_anthropic_articles(
-        [AnthropicArticle(title=url, url=url, published_at=published) for url in ("a", "b")]
-    )
-    repository.update(AnthropicArticleRow, "a", markdown="text")
-    assert repository.get_articles_without_markdown() == ["b"]
+    getattr(repository, method)([model(title=url, url=url, published_at=published) for url in ("a", "b")])
+    repository.update(table, "a", markdown="text")
+    assert repository.get_articles_without_markdown(table) == ["b"]
