@@ -8,7 +8,8 @@ from ai_news_aggregator_copy.db.models import OpenAIArticleRow
 from ai_news_aggregator_copy.services import process_digest as module
 
 
-def test_bad_items_are_skipped_and_the_rate_limit_stops_the_run(monkeypatch, capsys):
+def test_bad_items_are_skipped_and_the_rate_limit_stops_the_run(monkeypatch, caplog):
+    caplog.set_level("INFO")
     urls = ("bad", "good", "limit", "never-reached")
     items = [OpenAIArticleRow(url=url, title=f"title {url}", markdown="full text") for url in urls]
     sent, saved = [], []
@@ -35,4 +36,5 @@ def test_bad_items_are_skipped_and_the_rate_limit_stops_the_run(monkeypatch, cap
     assert "title good" in sent[1] and "full text" in sent[1]
     assert len(sent) == 3
     assert saved == [("good", "T")]
-    assert "needed 4, got 1" in capsys.readouterr().out
+    assert "[2/4] openai_articles: title good" in caplog.text
+    assert "needed 4, got 1" in caplog.text
