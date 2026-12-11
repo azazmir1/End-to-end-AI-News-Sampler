@@ -88,3 +88,12 @@ def test_update_and_delete(repository):
 
 def test_nothing_to_save(repository):
     assert repository.add_videos([]) == 0
+
+
+def test_only_articles_without_markdown_need_it(repository):
+    published = datetime(2026, 12, 10, tzinfo=UTC)
+    repository.add_anthropic_articles(
+        [AnthropicArticle(title=url, url=url, published_at=published) for url in ("a", "b")]
+    )
+    repository.update(AnthropicArticleRow, "a", markdown="text")
+    assert repository.get_articles_without_markdown() == ["b"]

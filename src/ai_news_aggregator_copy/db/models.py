@@ -41,3 +41,5 @@ class OpenAIArticleRow(ArticleColumns, Base):
 
 class AnthropicArticleRow(ArticleColumns, Base):
     __tablename__ = "anthropic_articles"
+
+    markdown: Mapped[str | None]  # the full page text, empty until stage 2 fills it in
