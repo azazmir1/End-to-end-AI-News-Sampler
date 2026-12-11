@@ -1,4 +1,4 @@
-"""Ranks the newest digests for the reader, writes the email and sends it."""
+"""Ranks the digests that haven't been emailed yet, writes the email and sends it."""
 
 import logging
 
@@ -11,12 +11,12 @@ from ai_news_aggregator_copy.services.gmail import Gmail
 logger = logging.getLogger(__name__)
 
 
-def process_email(hours: int = 24) -> None:
+def process_email() -> None:
     gmail = Gmail()  # first, so missing settings show up before the slow AI steps
     with SessionLocal() as session:
-        digests = Repository(session).get_recent_digests(hours)
+        digests = Repository(session).get_unsent_digests()
     if not digests:
-        logger.info("No digests from the last %d hours, so no email was sent", hours)
+        logger.info("No new digests, so no email was sent")
         return
 
     logger.info("Ranking %d digest(s)", len(digests))
@@ -26,4 +26,7 @@ def process_email(hours: int = 24) -> None:
 
     email = EmailAgent().write(ranked)
     gmail.send(email)
+    # Includes the ones that didn't make the top 10, so they don't come back tomorrow.
+    with SessionLocal.begin() as session:
+        Repository(session).mark_emailed(digests)
     logger.info("Sent an email with %d article(s)", email.top_n)

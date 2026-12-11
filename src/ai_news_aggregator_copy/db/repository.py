@@ -4,7 +4,7 @@
         videos = Repository(session).get_all(YouTubeVideoRow)
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -53,7 +53,11 @@ class Repository:
                 link = {"openai_article_url": item.url}
             case AnthropicArticleRow():
                 link = {"anthropic_article_url": item.url}
-        self.session.add(DigestRow(**link, url=item.url, title=digest.title, summary=digest.summary))
+        self.session.add(
+            DigestRow(
+                **link, url=item.url, title=digest.title, summary=digest.summary, created_at=item.published_at
+            )
+        )
 
     # Read, update and delete work on any table. The key is a video ID or an article URL.
 
@@ -102,16 +106,19 @@ class Repository:
         )
         return [item for query in (videos, openai, anthropic) for item in self.session.scalars(query)]
 
-    def get_recent_digests(self, hours: int) -> list[DigestRow]:
-        """Digests written in the last so many hours, newest first."""
-        since = datetime.now(UTC) - timedelta(hours=hours)
+    def get_unsent_digests(self) -> list[DigestRow]:
+        """Digests that haven't been in an email yet, newest first."""
         return list(
             self.session.scalars(
-                select(DigestRow).where(DigestRow.created_at >= since).order_by(DigestRow.created_at.desc())
+                select(DigestRow).where(DigestRow.emailed_at.is_(None)).order_by(DigestRow.created_at.desc())
             )
         )
 
-    def update(self, table: type[Base], key: str, **values) -> None:
+    def mark_emailed(self, digests: list[DigestRow]) -> None:
+        for digest in digests:
+            self.update(DigestRow, digest.id, emailed_at=datetime.now(UTC))
+
+    def update(self, table: type[Base], key: str | int, **values) -> None:
         row = self.session.get_one(table, key)
         for column, value in values.items():
             setattr(row, column, value)

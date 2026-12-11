@@ -3,16 +3,13 @@
 import json
 import logging
 
-from openai import ContentFilterFinishReasonError, LengthFinishReasonError, RateLimitError
+from anthropic import RateLimitError
 
 from ai_news_aggregator_copy.agents.digest_agent import DigestAgent
 from ai_news_aggregator_copy.db.connection import SessionLocal
 from ai_news_aggregator_copy.db.repository import Repository
 
 logger = logging.getLogger(__name__)
-
-# These are a problem with one item only. Anything else, like a wrong API key, stops the run.
-ITEM_ERRORS = (ContentFilterFinishReasonError, LengthFinishReasonError, ValueError)
 
 
 def process_digest() -> None:
@@ -31,7 +28,7 @@ def process_digest() -> None:
         except RateLimitError as error:
             logger.warning("Stopping, the API limit is used up. Run again later. (%s)", error)
             break
-        except ITEM_ERRORS as error:
+        except ValueError as error:  # no usable answer for this item. Other errors stop the run.
             logger.warning("No digest for %s: %s", item.url, error)
             continue
         with SessionLocal.begin() as session:

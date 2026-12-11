@@ -67,7 +67,8 @@ class DigestRow(Base):
     url: Mapped[str]
     title: Mapped[str]
     summary: Mapped[str]
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    created_at: Mapped[datetime]  # when the article or video was published, not when this was written
+    emailed_at: Mapped[datetime | None]  # empty until it has been considered for an email that was sent
 
     __table_args__ = (
         CheckConstraint(

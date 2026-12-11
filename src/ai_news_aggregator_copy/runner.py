@@ -13,7 +13,7 @@ from ai_news_aggregator_copy.services.process_news import process_news
 def run(hours: int = 24) -> None:
     process_news(hours)  # 1. collect articles and videos, and save them
     process_digest()  # 2. summarize the new ones
-    process_email(hours)  # 3. rank the summaries and email the best
+    process_email()  # 3. rank the summaries you haven't been sent yet and email the best
 
 
 if __name__ == "__main__":
