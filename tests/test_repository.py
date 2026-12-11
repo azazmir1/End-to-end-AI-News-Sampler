@@ -1,6 +1,6 @@
 """These need the Postgres container. They use a temporary schema, so real data isn't touched."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select, text
@@ -143,3 +143,15 @@ def test_digest_must_link_to_a_source(repository):
     repository.session.add(DigestRow(url="u", title="T", summary="S"))
     with pytest.raises(IntegrityError):
         repository.session.flush()
+
+
+def test_recent_digests_are_newest_first_and_leave_out_old_ones(repository):
+    now = datetime.now(UTC)
+    ages = {"old": 25, "earlier": 23, "latest": 1}
+    repository.add_openai_articles([OpenAIArticle(title=u, url=u, published_at=now) for u in ages])
+    for url, age in ages.items():
+        created = now - timedelta(hours=age)
+        repository.session.add(
+            DigestRow(openai_article_url=url, url=url, title=url, summary="S", created_at=created)
+        )
+    assert [digest.title for digest in repository.get_recent_digests(hours=24)] == ["latest", "earlier"]

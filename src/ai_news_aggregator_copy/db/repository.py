@@ -4,6 +4,8 @@
         videos = Repository(session).get_all(YouTubeVideoRow)
 """
 
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -99,6 +101,15 @@ class Repository:
             ~exists().where(DigestRow.anthropic_article_url == AnthropicArticleRow.url),
         )
         return [item for query in (videos, openai, anthropic) for item in self.session.scalars(query)]
+
+    def get_recent_digests(self, hours: int) -> list[DigestRow]:
+        """Digests written in the last so many hours, newest first."""
+        since = datetime.now(UTC) - timedelta(hours=hours)
+        return list(
+            self.session.scalars(
+                select(DigestRow).where(DigestRow.created_at >= since).order_by(DigestRow.created_at.desc())
+            )
+        )
 
     def update(self, table: type[Base], key: str, **values) -> None:
         row = self.session.get_one(table, key)
