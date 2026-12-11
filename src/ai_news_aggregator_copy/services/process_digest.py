@@ -20,8 +20,10 @@ def process_digest() -> None:
     agent = DigestAgent()
     with SessionLocal() as session:
         items = Repository(session).get_items_without_digest()
+    logger.info("%d item(s) need a digest", len(items))
     added = 0
-    for item in items:
+    for number, item in enumerate(items, start=1):
+        logger.info("[%d/%d] %s: %s", number, len(items), item.__tablename__, item.title)
         # The agent sees every column of the row.
         record = {column.name: getattr(item, column.name) for column in item.__table__.columns}
         try:
@@ -35,9 +37,11 @@ def process_digest() -> None:
         with SessionLocal.begin() as session:
             Repository(session).add_digest(item, digest)
         added += 1
-        print(f"{digest.title}\n  {digest.summary}\n  {item.url}\n")
-    print(f"digests: needed {len(items)}, got {added}")
+        logger.info("Saved: %s\n%s\n", digest.title, digest.summary)
+    logger.info("Finished: needed %d, got %d", len(items), added)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    logger.setLevel(logging.INFO)
     process_digest()
