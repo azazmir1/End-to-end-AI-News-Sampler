@@ -10,13 +10,18 @@ A channel can be a handle ("@OpenAI"), a channel URL, or a channel ID ("UC...").
 
 import logging
 import re
+import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import feedparser
 import httpx
 from pydantic import BaseModel
-from youtube_transcript_api import YouTubeTranscriptApi, YouTubeTranscriptApiException
+from youtube_transcript_api import (
+    RequestBlocked,
+    YouTubeTranscriptApi,
+    YouTubeTranscriptApiException,
+)
 
 from ai_news_aggregator_copy.config import YOUTUBE_CHANNELS
 
@@ -45,6 +50,7 @@ class ChannelVideo(BaseModel):
 class YouTubeScraper:
     BASE_URL = "https://www.youtube.com"
     HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
+    TRANSCRIPT_PAUSE = 3  # seconds between transcripts, so YouTube is less likely to block us
 
     def __init__(
         self,
@@ -126,23 +132,44 @@ class YouTubeScraper:
         return self._newest_first(found.values())
 
     def get_transcript(self, video_id: str) -> Transcript | None:
-        """A video's transcript, or None if it can't be fetched (the reason is logged)."""
+        """A video's transcript, or None if it can't be fetched (the reason is logged).
+
+        Raises RequestBlocked if YouTube is refusing our requests.
+        """
         try:
             available = self._transcripts.list(video_id)
             # Prefer English, otherwise take whatever language the video has.
             languages = ["en", "en-US", "en-GB", *(t.language_code for t in available)]
             snippets = available.find_transcript(languages).fetch()
+        except RequestBlocked:
+            raise
         except (YouTubeTranscriptApiException, OSError) as error:  # OSError: network trouble
             logger.warning("No transcript for %s (%s)", video_id, type(error).__name__)
             return None
         text = " ".join(" ".join(snippet.text.split()) for snippet in snippets)
         return Transcript(text=text)
 
+    def get_transcripts(self, video_ids: list[str]) -> dict[str, Transcript]:
+        """Transcripts by video ID. Pauses between videos, and stops if YouTube blocks us."""
+        found: dict[str, Transcript] = {}
+        for number, video_id in enumerate(video_ids):
+            if number:
+                time.sleep(self.TRANSCRIPT_PAUSE)
+            try:
+                transcript = self.get_transcript(video_id)
+            except RequestBlocked:
+                logger.warning("YouTube is blocking transcripts for now. Try again later.")
+                break
+            if transcript:
+                found[video_id] = transcript
+        return found
+
     def scrape(self, channels: list[str], hours: float = 24) -> list[ChannelVideo]:
         """Recent videos from all the channels, with their transcripts filled in."""
         videos = self.get_recent_videos(channels, hours)
+        transcripts = self.get_transcripts([video.video_id for video in videos])
         for video in videos:
-            video.transcript = self.get_transcript(video.video_id)
+            video.transcript = transcripts.get(video.video_id)
         return videos
 
     def _channel_path(self, channel: str) -> str:

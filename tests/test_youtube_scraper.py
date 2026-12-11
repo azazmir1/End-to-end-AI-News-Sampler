@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from youtube_transcript_api import TranscriptsDisabled
+from youtube_transcript_api import IpBlocked, TranscriptsDisabled
 
 from ai_news_aggregator_copy.services.youtube import (
     ChannelNotFound,
@@ -44,8 +44,12 @@ class FakeTranscripts:
 
     def __init__(self, videos):
         self.videos = videos
+        self.asked = []
 
     def list(self, video_id):
+        self.asked.append(video_id)
+        if video_id == "blocked":
+            raise IpBlocked(video_id)
         if video_id not in self.videos:
             raise TranscriptsDisabled(video_id)
         return FakeList(
@@ -69,6 +73,7 @@ def scraper():
     )
     http = httpx.Client(transport=httpx.MockTransport(respond))
     with YouTubeScraper(http, transcripts) as scraper:
+        scraper.TRANSCRIPT_PAUSE = 0
         yield scraper
 
 
@@ -103,3 +108,9 @@ def test_scrape_skips_bad_channels_and_keeps_videos_without_transcripts(scraper)
         ("newest", Transcript(text="hello there world")),
         ("older", None),
     ]
+
+
+def test_transcripts_stop_at_the_first_block_and_keep_earlier_ones(scraper):
+    found = scraper.get_transcripts(["german", "none", "blocked", "newest"])
+    assert found == {"german": Transcript(text="hallo")}
+    assert scraper._transcripts.asked == ["german", "none", "blocked"]
