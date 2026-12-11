@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, func
+from sqlalchemy import DateTime, false, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -21,6 +21,8 @@ class YouTubeVideoRow(Base):
     published_at: Mapped[datetime]
     description: Mapped[str]
     transcript: Mapped[str | None]
+    # True once we know the video has no transcript, so we stop asking for it.
+    transcript_unavailable: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

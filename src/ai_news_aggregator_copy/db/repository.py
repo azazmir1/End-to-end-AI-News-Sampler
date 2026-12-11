@@ -4,8 +4,6 @@
         videos = Repository(session).get_all(YouTubeVideoRow)
 """
 
-from datetime import UTC, datetime, timedelta
-
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -49,13 +47,13 @@ class Repository:
         """The newest rows first."""
         return list(self.session.scalars(select(table).order_by(table.published_at.desc()).limit(limit)))
 
-    def get_videos_without_transcript(self, days: int = 7) -> list[str]:
-        """IDs of videos from the last `days` that still need a transcript, newest first."""
+    def get_videos_without_transcript(self) -> list[str]:
+        """IDs of videos that still need a transcript, newest first. Skips ones marked unavailable."""
         return list(
             self.session.scalars(
                 select(YouTubeVideoRow.video_id)
                 .where(YouTubeVideoRow.transcript.is_(None))
-                .where(YouTubeVideoRow.published_at >= datetime.now(UTC) - timedelta(days=days))
+                .where(YouTubeVideoRow.transcript_unavailable.is_(False))
                 .order_by(YouTubeVideoRow.published_at.desc())
             )
         )

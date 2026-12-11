@@ -48,6 +48,8 @@ class FakeTranscripts:
 
     def list(self, video_id):
         self.asked.append(video_id)
+        if video_id == "offline":
+            raise ConnectionError
         if video_id == "blocked":
             raise IpBlocked(video_id)
         if video_id not in self.videos:
@@ -112,5 +114,9 @@ def test_scrape_skips_bad_channels_and_keeps_videos_without_transcripts(scraper)
 
 def test_transcripts_stop_at_the_first_block_and_keep_earlier_ones(scraper):
     found = scraper.get_transcripts(["german", "none", "blocked", "newest"])
-    assert found == {"german": Transcript(text="hallo")}
+    assert found == {"german": Transcript(text="hallo"), "none": None}
     assert scraper._transcripts.asked == ["german", "none", "blocked"]
+
+
+def test_network_trouble_is_not_reported_as_no_transcript(scraper):
+    assert scraper.get_transcripts(["offline", "german"]) == {"german": Transcript(text="hallo")}
